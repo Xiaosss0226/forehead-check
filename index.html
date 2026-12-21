@@ -4,9 +4,8 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>額頭露出比例與髮際線 AI 檢測工具</title>
-  <meta name="description" content="完全在瀏覽器端執行的即時額頭露出比例與髮際線檢測工具，支援攝像頭權限詢問、YCrCb 膚色比例計算、四段分級保養建議與 Gemini AI 客製化建議。" />
+  <meta name="description" content="完全在瀏覽器端執行的即時額頭露出比例與髮際線檢測工具，支援攝像頭權限詢問、頭髮區整合比對、四段分級保養建議與 Gemini AI 客製化建議。" />
   <script src="https://cdn.tailwindcss.com"></script>
-  <!-- MediaPipe Face Detection -->
   <script src="https://cdn.jsdelivr.net/npm/@mediapipe/face_detection/face_detection.js" crossorigin="anonymous"></script>
   <style>
     body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Noto Sans TC", sans-serif; }
@@ -14,11 +13,10 @@
 </head>
 <body class="bg-slate-950 text-slate-100 min-h-screen">
   <div class="max-w-5xl mx-auto px-4 py-8">
-    <!-- Header -->
     <header class="mb-6 flex flex-col sm:flex-row sm:items-end sm:justify-between gap-3 border-b border-slate-800 pb-4">
       <div>
         <span class="inline-block text-xs font-medium px-2.5 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 mb-2">
-          純前端 HTTPS 版・YCrCb 膚色偵測 + MediaPipe
+          純前端 HTTPS 版・頭髮區整合比對
         </span>
         <h1 class="text-2xl sm:text-3xl font-bold tracking-tight">額頭露出比例與髮際線 AI 檢測工具</h1>
         <p class="text-sm text-slate-400 mt-1">
@@ -38,18 +36,16 @@
           <video id="video" playsinline muted class="hidden"></video>
           <canvas id="canvas" width="640" height="480" class="w-full h-full object-cover"></canvas>
 
-          <!-- Idle Overlay -->
           <div id="idleOverlay" class="absolute inset-0 bg-slate-950/85 flex flex-col items-center justify-center p-6 text-center">
             <div class="w-14 h-14 rounded-2xl bg-emerald-500/15 border border-emerald-500/30 flex items-center justify-center mb-3 text-2xl">
               📷
             </div>
             <h2 class="text-lg font-semibold mb-1">準備開始額頭比例檢測</h2>
             <p class="text-sm text-slate-400 max-w-sm mb-4">
-              點擊下方「開始辨識（開啟攝像頭）」，瀏覽器會詢問是否允許使用相機；也可以直接上傳照片測試。
+              點擊「開始辨識（開啟攝像頭）」或「上傳照片測試」。系統會同時框出頭部與髮區並估算額頭比重。
             </p>
           </div>
 
-          <!-- Live Metric Pill -->
           <div id="liveBadge" class="hidden absolute top-3 left-3 bg-slate-950/80 backdrop-blur border border-slate-700/80 rounded-xl px-3 py-1.5 text-xs flex items-center gap-2">
             <span class="w-2 h-2 rounded-full bg-rose-500 animate-pulse"></span>
             <span>即時比例：<strong id="liveRatio" class="text-emerald-300 text-sm">--%</strong></span>
@@ -58,7 +54,6 @@
           </div>
         </div>
 
-        <!-- Controls -->
         <div class="flex flex-wrap gap-3">
           <button id="startBtn" type="button"
             class="flex-1 min-w-[160px] bg-emerald-500 hover:bg-emerald-400 active:bg-emerald-600 text-slate-950 font-semibold py-2.5 px-4 rounded-xl transition cursor-pointer">
@@ -76,43 +71,48 @@
 
         <!-- Calibration Controls -->
         <div class="bg-slate-900 border border-slate-800 rounded-2xl p-4 space-y-3">
-          <div class="flex items-center justify-between text-xs">
-            <span class="font-semibold text-slate-200">額頭偵測框微調（對應不同臉型與光線）</span>
+          <div class="flex flex-wrap items-center justify-between gap-2 text-xs">
+            <span class="font-semibold text-slate-200">框線說明：綠框＝臉部、紫框＝頭＋髮區、藍虛線＝額頭區</span>
             <label class="flex items-center gap-1.5 cursor-pointer text-slate-300">
               <input id="maskToggle" type="checkbox" class="accent-emerald-500" checked />
-              顯示膚色遮罩預覽
+              顯示膚色／髮區遮罩
             </label>
           </div>
-          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
             <div>
               <div class="flex justify-between text-slate-400 mb-1">
-                <span>額頭框垂直偏移（上移 / 下移）</span>
-                <span id="offsetVal" class="text-sky-300">-28%</span>
+                <span>頭頂延伸高度</span>
+                <span id="crownVal" class="text-purple-300">52%</span>
               </div>
-              <input id="offsetSlider" type="range" min="-45" max="10" value="-28" class="w-full accent-sky-400" />
+              <input id="crownSlider" type="range" min="25" max="80" value="52" class="w-full accent-purple-400" />
             </div>
             <div>
               <div class="flex justify-between text-slate-400 mb-1">
-                <span>亮度過濾門檻（Y 值）</span>
-                <span id="lumaVal" class="text-sky-300">60</span>
+                <span>額頭區垂直偏移</span>
+                <span id="offsetVal" class="text-sky-300">-22%</span>
               </div>
-              <input id="lumaSlider" type="range" min="20" max="120" value="60" class="w-full accent-sky-400" />
+              <input id="offsetSlider" type="range" min="-45" max="10" value="-22" class="w-full accent-sky-400" />
+            </div>
+            <div>
+              <div class="flex justify-between text-slate-400 mb-1">
+                <span>亮度門檻（Y 值）</span>
+                <span id="lumaVal" class="text-emerald-300">55</span>
+              </div>
+              <input id="lumaSlider" type="range" min="25" max="120" value="55" class="w-full accent-emerald-400" />
             </div>
           </div>
         </div>
 
-        <!-- Fallback notice -->
         <div id="noticeBox" class="hidden text-xs rounded-xl border border-amber-500/40 bg-amber-500/10 text-amber-200 px-3.5 py-2.5"></div>
       </section>
 
       <!-- Right: Results & AI -->
       <aside class="lg:col-span-5 space-y-4">
-        <!-- Result Card -->
         <div class="bg-slate-900 border border-slate-800 rounded-2xl p-5">
           <h2 class="text-base font-semibold mb-3">檢測結果與分級建議</h2>
           <div class="grid grid-cols-2 gap-3 mb-4">
             <div class="bg-slate-950/70 border border-slate-800 rounded-xl p-3">
-              <div class="text-xs text-slate-400">最終額頭露出比例</div>
+              <div class="text-xs text-slate-400">額頭／髮區比重</div>
               <div id="finalRatio" class="text-2xl font-bold text-emerald-300 mt-1">--%</div>
             </div>
             <div class="bg-slate-950/70 border border-slate-800 rounded-xl p-3">
@@ -121,18 +121,17 @@
             </div>
           </div>
           <div id="basicAdvice" class="text-sm text-slate-300 bg-slate-950/60 border border-slate-800 rounded-xl p-3.5 leading-relaxed">
-            完成辨識後，這裡會顯示對應的頭皮與髮際線分級保養建議（區間：&lt;25%、25%–&lt;35%、35%–&lt;45%、45%+）。
+            完成辨識後，這裡會顯示對應的頭皮與髮際線分級保養建議（區間：<25%、25%–<35%、35%–<45%、45%+）。
           </div>
         </div>
 
-        <!-- Gemini AI Card -->
         <div class="bg-slate-900 border border-slate-800 rounded-2xl p-5 space-y-3">
           <div class="flex items-center justify-between">
             <h2 class="text-base font-semibold">Gemini AI 客製化建議</h2>
             <span class="text-[11px] px-2 py-0.5 rounded bg-sky-500/15 text-sky-300 border border-sky-500/30">手動觸發</span>
           </div>
           <p class="text-xs text-slate-400 leading-relaxed">
-            為避免 API Key 外洩與現場撞限流，本工具<strong>不會把金鑰寫死在網頁中</strong>。你可以輸入自己的 Gemini API Key（僅存於本次分頁記憶體），再按下按鈕產生建議。
+            金鑰僅存於本次分頁記憶體，不會寫死在網頁原始碼中。
           </p>
 
           <div>
@@ -171,7 +170,7 @@
     </div>
 
     <footer class="mt-8 pt-4 border-t border-slate-800 text-xs text-slate-500 flex flex-col sm:flex-row justify-between gap-2">
-      <span>隱私說明：相機畫面與 YCrCb 計算皆在本機瀏覽器執行；僅在你點擊「產生 Gemini AI 專屬建議」時傳送比例與文字選項。</span>
+      <span>隱私說明：相機畫面與像素比對皆在本機瀏覽器執行；僅在你點擊「產生 Gemini AI 專屬建議」時傳送比例與文字選項。</span>
       <span>本工具僅供一般頭皮與髮型保養參考，非醫療診斷依據。</span>
     </footer>
   </div>
@@ -198,6 +197,8 @@
     const aiBtn = document.getElementById('aiBtn');
     const aiResultEl = document.getElementById('aiResult');
     const maskToggle = document.getElementById('maskToggle');
+    const crownSlider = document.getElementById('crownSlider');
+    const crownVal = document.getElementById('crownVal');
     const offsetSlider = document.getElementById('offsetSlider');
     const offsetVal = document.getElementById('offsetVal');
     const lumaSlider = document.getElementById('lumaSlider');
@@ -214,16 +215,16 @@
     let isDetecting = false;
     let staticImage = null;
 
-    offsetSlider.addEventListener('input', () => {
+    function syncSliders(redrawStatic = true) {
+      crownVal.textContent = `${crownSlider.value}%`;
       offsetVal.textContent = `${offsetSlider.value}%`;
-      if (staticImage && !isRunning) renderStaticImage();
-    });
-
-    lumaSlider.addEventListener('input', () => {
       lumaVal.textContent = lumaSlider.value;
-      if (staticImage && !isRunning) renderStaticImage();
-    });
+      if (redrawStatic && staticImage && !isRunning) renderStaticImage();
+    }
 
+    crownSlider.addEventListener('input', () => syncSliders(true));
+    offsetSlider.addEventListener('input', () => syncSliders(true));
+    lumaSlider.addEventListener('input', () => syncSliders(true));
     maskToggle.addEventListener('change', () => {
       if (staticImage && !isRunning) renderStaticImage();
     });
@@ -238,60 +239,95 @@
       noticeBox.textContent = '';
     }
 
-    // RGB -> YCrCb（比單純 HSV 更抗室內光線與反光干擾）
-    function isSkinPixel(r, g, b, minY) {
+    function toYCrCb(r, g, b) {
       const y  = 0.299 * r + 0.587 * g + 0.114 * b;
       const cr = 128 + 0.5 * r - 0.418688 * g - 0.081312 * b;
       const cb = 128 - 0.168736 * r - 0.331264 * g + 0.5 * b;
+      return { y, cr, cb };
+    }
+
+    function isSkinPixel(r, g, b, minY) {
+      const { y, cr, cb } = toYCrCb(r, g, b);
       return y > minY && cr >= 133 && cr <= 173 && cb >= 77 && cb <= 127;
     }
 
-    function computeForeheadSkinRatio(box, isFallback) {
-      const x = Math.max(0, Math.floor(box.x));
-      const y = Math.max(0, Math.floor(box.y));
-      const w = Math.min(canvas.width - x, Math.floor(box.w));
-      const h = Math.min(canvas.height - y, Math.floor(box.h));
-      if (w <= 4 || h <= 4) return null;
+    function clampRect(x, y, w, h) {
+      const cx = Math.max(0, Math.min(canvas.width - 1, Math.floor(x)));
+      const cy = Math.max(0, Math.min(canvas.height - 1, Math.floor(y)));
+      const cw = Math.max(1, Math.min(canvas.width - cx, Math.floor(w)));
+      const ch = Math.max(1, Math.min(canvas.height - cy, Math.floor(h)));
+      return { x: cx, y: cy, w: cw, h: ch };
+    }
 
-      // MediaPipe 的框主要包住五官，額頭與髮際線在框的上方；可用滑桿微調
+    function computeHeadAndForeheadRatio(box, isFallback) {
+      const crownRatio = Number(crownSlider.value) / 100;
       const offsetRatio = Number(offsetSlider.value) / 100;
-      const fx = Math.floor(x + w * 0.20);
-      const fy = isFallback
-        ? Math.floor(y + h * 0.04)
-        : Math.floor(y + h * offsetRatio);
-      const fw = Math.max(1, Math.floor(w * 0.60));
-      const fh = Math.max(1, Math.floor(h * (isFallback ? 0.28 : 0.40)));
-
-      const clampedFx = Math.max(0, Math.min(canvas.width - 1, fx));
-      const clampedFy = Math.max(0, Math.min(canvas.height - 1, fy));
-      const clampedFw = Math.max(1, Math.min(canvas.width - clampedFx, fw));
-      const clampedFh = Math.max(1, Math.min(canvas.height - clampedFy, fh));
-
-      const img = ctx.getImageData(clampedFx, clampedFy, clampedFw, clampedFh);
-      const data = img.data;
       const minY = Number(lumaSlider.value);
-      let skinPixels = 0;
-      const total = data.length / 4;
-
       const showMask = maskToggle.checked;
-      for (let i = 0; i < data.length; i += 4) {
-        if (isSkinPixel(data[i], data[i + 1], data[i + 2], minY)) {
-          skinPixels++;
+
+      // 1. 完整頭部＋髮區框（含頭頂延伸與左右髮際）
+      const headBox = clampRect(
+        box.x - box.w * 0.08,
+        box.y - box.h * crownRatio,
+        box.w * 1.16,
+        box.h * (crownRatio + 0.24)
+      );
+
+      // 2. 額頭偵測區（中上段，避開兩側極端背景）
+      const foreheadBox = isFallback
+        ? clampRect(box.x + box.w * 0.18, box.y + box.h * 0.03, box.w * 0.64, box.h * 0.26)
+        : clampRect(box.x + box.w * 0.18, box.y + box.h * offsetRatio, box.w * 0.64, box.h * 0.34);
+
+      // 3. 髮區估算框（頭頂到額頭上緣之間）
+      const hairBox = clampRect(
+        headBox.x + headBox.w * 0.10,
+        headBox.y,
+        headBox.w * 0.80,
+        Math.max(4, foreheadBox.y - headBox.y + foreheadBox.h * 0.15)
+      );
+
+      // 計算額頭膚色像素
+      const fImg = ctx.getImageData(foreheadBox.x, foreheadBox.y, foreheadBox.w, foreheadBox.h);
+      const fData = fImg.data;
+      let foreheadSkin = 0;
+      for (let i = 0; i < fData.length; i += 4) {
+        if (isSkinPixel(fData[i], fData[i + 1], fData[i + 2], minY)) {
+          foreheadSkin++;
           if (showMask) {
-            // 輕微疊加半透明綠色方便確認辨識範圍
-            data[i]     = Math.min(255, Math.floor(data[i] * 0.55 + 16));
-            data[i + 1] = Math.min(255, Math.floor(data[i + 1] * 0.55 + 185));
-            data[i + 2] = Math.min(255, Math.floor(data[i + 2] * 0.55 + 129));
+            fData[i]     = Math.min(255, Math.floor(fData[i] * 0.6 + 16));
+            fData[i + 1] = Math.min(255, Math.floor(fData[i + 1] * 0.6 + 185));
+            fData[i + 2] = Math.min(255, Math.floor(fData[i + 2] * 0.6 + 129));
           }
         }
       }
+      if (showMask) ctx.putImageData(fImg, foreheadBox.x, foreheadBox.y);
 
-      if (showMask) {
-        ctx.putImageData(img, clampedFx, clampedFy);
+      // 計算髮區非膚色且非極暗雜訊像素（近似頭髮覆蓋量）
+      const hImg = ctx.getImageData(hairBox.x, hairBox.y, hairBox.w, hairBox.h);
+      const hData = hImg.data;
+      let hairPixels = 0;
+      for (let i = 0; i < hData.length; i += 4) {
+        const r = hData[i], g = hData[i + 1], b = hData[i + 2];
+        const { y } = toYCrCb(r, g, b);
+        const notSkin = !isSkinPixel(r, g, b, minY);
+        const validHair = notSkin && y > 18 && y < 225;
+        if (validHair) {
+          hairPixels++;
+          if (showMask) {
+            hData[i]     = Math.min(255, Math.floor(r * 0.65 + 168));
+            hData[i + 1] = Math.min(255, Math.floor(g * 0.65 + 85));
+            hData[i + 2] = Math.min(255, Math.floor(b * 0.65 + 247));
+          }
+        }
       }
+      if (showMask) ctx.putImageData(hImg, hairBox.x, hairBox.y);
 
-      const ratio = (skinPixels / total) * 100;
-      return { ratio, roi: { x: clampedFx, y: clampedFy, w: clampedFw, h: clampedFh } };
+      const denom = foreheadSkin + hairPixels;
+      if (denom <= 0) return null;
+
+      // 額頭／髮區比重（避免單純用 ROI 面積導致比例偏高）
+      const ratio = (foreheadSkin / denom) * 100;
+      return { ratio, headBox, foreheadBox, hairBox };
     }
 
     function getLevelInfo(ratio) {
@@ -299,41 +335,46 @@
         return {
           label: '低露出（<25%）',
           color: 'text-emerald-300',
-          advice: '額頭露出比例偏低，可能與瀏海遮蓋較多或髮際線較低有關。建議維持日常溫和清潔，避免悶住額頭造成出油與粉刺。'
+          advice: '額頭相較髮區比例偏低，多見於瀏海遮蓋或髮際線較低。建議維持溫和清潔，避免悶住額頭導致出油或粉刺。'
         };
       } else if (ratio < 35) {
         return {
           label: '正常偏低（25%–<35%）',
           color: 'text-sky-300',
-          advice: '額頭露出比例落在自然舒適區間。建議保持規律作息與正常洗護頻率，若使用造型品記得確實清潔髮際線邊緣。'
+          advice: '額頭與髮區比重落在自然舒適區間。保持規律作息與清潔即可，造型品記得確實洗淨髮際線。'
         };
       } else if (ratio < 45) {
         return {
           label: '中高露出（35%–<45%）',
           color: 'text-amber-300',
-          advice: '額頭露出比例略高，除了天生臉型或髮型分線外，建議留意額角與髮際線的拉扯（如過緊馬尾或過度吹整），並適度搭配頭皮養護。'
+          advice: '額頭比重略高。建議留意綁髮或吹整是否過度拉扯髮際線，並可適度搭配頭皮養護。'
         };
       } else {
         return {
           label: '高露出（45%+）',
           color: 'text-rose-300',
-          advice: '額頭露出比例明顯偏高。請注意光線與拍攝角度是否造成反光誤判；若長期觀察到髮際線持續後退或掉髮增加，建議諮詢皮膚科醫師。'
+          advice: '額頭比重明顯偏高。先確認光線與頭頂延伸框是否對齊；若長期觀察到髮際線後退，建議諮詢皮膚科醫師。'
         };
       }
     }
 
-    function drawOverlay(faceBox, roi) {
+    function drawOverlay(faceBox, res) {
       ctx.save();
       if (faceBox) {
         ctx.strokeStyle = usingFallbackBox ? 'rgba(251, 191, 36, 0.9)' : 'rgba(52, 211, 153, 0.9)';
-        ctx.lineWidth = 2.5;
+        ctx.lineWidth = 2;
         ctx.strokeRect(faceBox.x, faceBox.y, faceBox.w, faceBox.h);
       }
-      if (roi) {
+      if (res?.headBox) {
+        ctx.strokeStyle = 'rgba(192, 132, 252, 0.9)';
+        ctx.lineWidth = 2;
+        ctx.strokeRect(res.headBox.x, res.headBox.y, res.headBox.w, res.headBox.h);
+      }
+      if (res?.foreheadBox) {
         ctx.strokeStyle = 'rgba(56, 189, 248, 0.95)';
         ctx.lineWidth = 2;
         ctx.setLineDash([6, 4]);
-        ctx.strokeRect(roi.x, roi.y, roi.w, roi.h);
+        ctx.strokeRect(res.foreheadBox.x, res.foreheadBox.y, res.foreheadBox.w, res.foreheadBox.h);
       }
       ctx.restore();
     }
@@ -342,7 +383,7 @@
       if (typeof FaceDetection === 'undefined') {
         usingFallbackBox = true;
         detectorStatusEl.textContent = '中央引導框備援模式';
-        showNotice('未載入 MediaPipe 人臉模型（可能受網路環境影響），已自動切換為中央引導框備援模式，請將臉部對齊黃框。');
+        showNotice('未載入 MediaPipe 人臉模型，已切換為中央引導框備援模式，請將臉部與頭頂對齊框線。');
         return;
       }
       try {
@@ -372,22 +413,20 @@
     }
 
     function getFallbackBox() {
-      const w = canvas.width * 0.46;
-      const h = canvas.height * 0.68;
-      return { x: (canvas.width - w) / 2, y: (canvas.height - h) / 2, w, h };
+      const w = canvas.width * 0.44;
+      const h = canvas.height * 0.54;
+      return { x: (canvas.width - w) / 2, y: canvas.height * 0.30, w, h };
     }
 
     function processFrame() {
       if (!isRunning) return;
 
-      // Mirror video onto canvas
       ctx.save();
       ctx.translate(canvas.width, 0);
       ctx.scale(-1, 1);
       ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
       ctx.restore();
 
-      // Send frame to MediaPipe asynchronously
       if (faceDetector && !usingFallbackBox && !isDetecting) {
         isDetecting = true;
         faceDetector.send({ image: canvas })
@@ -400,14 +439,14 @@
 
       const activeBox = usingFallbackBox ? getFallbackBox() : lastFaceBox;
       if (activeBox) {
-        const res = computeForeheadSkinRatio(activeBox, usingFallbackBox);
+        const res = computeHeadAndForeheadRatio(activeBox, usingFallbackBox);
         if (res) {
           ratioHistory.push(res.ratio);
           if (ratioHistory.length > 20) ratioHistory.shift();
           const smooth = ratioHistory.reduce((a, b) => a + b, 0) / ratioHistory.length;
           liveRatioEl.textContent = `${res.ratio.toFixed(1)}%`;
           smoothRatioEl.textContent = `${smooth.toFixed(1)}%`;
-          drawOverlay(activeBox, res.roi);
+          drawOverlay(activeBox, res);
         }
       } else {
         liveRatioEl.textContent = '--%';
@@ -432,9 +471,9 @@
       ctx.drawImage(staticImage, 0, 0, canvas.width, canvas.height);
       idleOverlay.classList.add('hidden');
       const box = getFallbackBox();
-      const res = computeForeheadSkinRatio(box, true);
+      const res = computeHeadAndForeheadRatio(box, true);
       if (res) {
-        drawOverlay(box, res.roi);
+        drawOverlay(box, res);
         detectorStatusEl.textContent = '靜態照片（中央引導框）';
         applyFinalResult(res.ratio);
       }
@@ -517,7 +556,7 @@
       aiResultEl.textContent = '正在向 Gemini 請求客製化保養建議…';
 
       const prompt = `你是一位親切且專業的頭皮與髮型保養顧問。請用繁體中文、條列方式給出簡潔實用的 4 點日常保養建議（避免醫療診斷語氣）：
-- 測得額頭露出比例：${lastFinalRatio.toFixed(1)}%
+- 測得額頭／髮區比重：${lastFinalRatio.toFixed(1)}%
 - 使用者作息：${sleepSelect.value}
 - 頭皮出油狀況：${oilSelect.value}`;
 
