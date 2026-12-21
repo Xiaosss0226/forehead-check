@@ -4,13 +4,12 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>額頭露出比例與髮際線 AI 檢測工具</title>
-  <meta name="description" content="完全在瀏覽器端執行的即時額頭露出比例與髮際線檢測工具，支援攝像頭權限詢問、HSV 膚色比例計算、四段分級保養建議與 Gemini AI 客製化建議。" />
+  <meta name="description" content="完全在瀏覽器端執行的即時額頭露出比例與髮際線檢測工具，支援攝像頭權限詢問、YCrCb 膚色比例計算、四段分級保養建議與 Gemini AI 客製化建議。" />
   <script src="https://cdn.tailwindcss.com"></script>
   <!-- MediaPipe Face Detection -->
   <script src="https://cdn.jsdelivr.net/npm/@mediapipe/face_detection/face_detection.js" crossorigin="anonymous"></script>
   <style>
     body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Noto Sans TC", sans-serif; }
-    .mirror { transform: scaleX(-1); }
   </style>
 </head>
 <body class="bg-slate-950 text-slate-100 min-h-screen">
@@ -19,7 +18,7 @@
     <header class="mb-6 flex flex-col sm:flex-row sm:items-end sm:justify-between gap-3 border-b border-slate-800 pb-4">
       <div>
         <span class="inline-block text-xs font-medium px-2.5 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 mb-2">
-          純前端 HTTPS 版・瀏覽器端即時計算
+          純前端 HTTPS 版・YCrCb 膚色偵測 + MediaPipe
         </span>
         <h1 class="text-2xl sm:text-3xl font-bold tracking-tight">額頭露出比例與髮際線 AI 檢測工具</h1>
         <p class="text-sm text-slate-400 mt-1">
@@ -73,6 +72,33 @@
             上傳照片測試
             <input id="uploadInput" type="file" accept="image/*" class="hidden" />
           </label>
+        </div>
+
+        <!-- Calibration Controls -->
+        <div class="bg-slate-900 border border-slate-800 rounded-2xl p-4 space-y-3">
+          <div class="flex items-center justify-between text-xs">
+            <span class="font-semibold text-slate-200">額頭偵測框微調（對應不同臉型與光線）</span>
+            <label class="flex items-center gap-1.5 cursor-pointer text-slate-300">
+              <input id="maskToggle" type="checkbox" class="accent-emerald-500" checked />
+              顯示膚色遮罩預覽
+            </label>
+          </div>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+            <div>
+              <div class="flex justify-between text-slate-400 mb-1">
+                <span>額頭框垂直偏移（上移 / 下移）</span>
+                <span id="offsetVal" class="text-sky-300">-28%</span>
+              </div>
+              <input id="offsetSlider" type="range" min="-45" max="10" value="-28" class="w-full accent-sky-400" />
+            </div>
+            <div>
+              <div class="flex justify-between text-slate-400 mb-1">
+                <span>亮度過濾門檻（Y 值）</span>
+                <span id="lumaVal" class="text-sky-300">60</span>
+              </div>
+              <input id="lumaSlider" type="range" min="20" max="120" value="60" class="w-full accent-sky-400" />
+            </div>
+          </div>
         </div>
 
         <!-- Fallback notice -->
@@ -145,7 +171,7 @@
     </div>
 
     <footer class="mt-8 pt-4 border-t border-slate-800 text-xs text-slate-500 flex flex-col sm:flex-row justify-between gap-2">
-      <span>隱私說明：相機畫面與 HSV 計算皆在本機瀏覽器執行；僅在你點擊「產生 Gemini AI 專屬建議」時傳送比例與文字選項。</span>
+      <span>隱私說明：相機畫面與 YCrCb 計算皆在本機瀏覽器執行；僅在你點擊「產生 Gemini AI 專屬建議」時傳送比例與文字選項。</span>
       <span>本工具僅供一般頭皮與髮型保養參考，非醫療診斷依據。</span>
     </footer>
   </div>
@@ -171,6 +197,11 @@
     const oilSelect = document.getElementById('oilSelect');
     const aiBtn = document.getElementById('aiBtn');
     const aiResultEl = document.getElementById('aiResult');
+    const maskToggle = document.getElementById('maskToggle');
+    const offsetSlider = document.getElementById('offsetSlider');
+    const offsetVal = document.getElementById('offsetVal');
+    const lumaSlider = document.getElementById('lumaSlider');
+    const lumaVal = document.getElementById('lumaVal');
 
     let stream = null;
     let rafId = null;
@@ -181,6 +212,21 @@
     let usingFallbackBox = false;
     let lastFaceBox = null;
     let isDetecting = false;
+    let staticImage = null;
+
+    offsetSlider.addEventListener('input', () => {
+      offsetVal.textContent = `${offsetSlider.value}%`;
+      if (staticImage && !isRunning) renderStaticImage();
+    });
+
+    lumaSlider.addEventListener('input', () => {
+      lumaVal.textContent = lumaSlider.value;
+      if (staticImage && !isRunning) renderStaticImage();
+    });
+
+    maskToggle.addEventListener('change', () => {
+      if (staticImage && !isRunning) renderStaticImage();
+    });
 
     function showNotice(msg) {
       noticeBox.textContent = msg;
@@ -192,38 +238,29 @@
       noticeBox.textContent = '';
     }
 
-    // RGB -> HSV (H: 0..180, S: 0..255, V: 0..255, matching OpenCV scale)
-    function rgbToHsvOpenCV(r, g, b) {
-      const rn = r / 255, gn = g / 255, bn = b / 255;
-      const max = Math.max(rn, gn, bn);
-      const min = Math.min(rn, gn, bn);
-      const delta = max - min;
-
-      let h = 0;
-      if (delta !== 0) {
-        if (max === rn) h = ((gn - bn) / delta) % 6;
-        else if (max === gn) h = (bn - rn) / delta + 2;
-        else h = (rn - gn) / delta + 4;
-        h *= 30;
-        if (h < 0) h += 180;
-      }
-      const s = max === 0 ? 0 : (delta / max) * 255;
-      const v = max * 255;
-      return [h, s, v];
+    // RGB -> YCrCb（比單純 HSV 更抗室內光線與反光干擾）
+    function isSkinPixel(r, g, b, minY) {
+      const y  = 0.299 * r + 0.587 * g + 0.114 * b;
+      const cr = 128 + 0.5 * r - 0.418688 * g - 0.081312 * b;
+      const cb = 128 - 0.168736 * r - 0.331264 * g + 0.5 * b;
+      return y > minY && cr >= 133 && cr <= 173 && cb >= 77 && cb <= 127;
     }
 
-    function computeForeheadSkinRatio(box) {
+    function computeForeheadSkinRatio(box, isFallback) {
       const x = Math.max(0, Math.floor(box.x));
       const y = Math.max(0, Math.floor(box.y));
       const w = Math.min(canvas.width - x, Math.floor(box.w));
       const h = Math.min(canvas.height - y, Math.floor(box.h));
       if (w <= 4 || h <= 4) return null;
 
-      // Forehead ROI: upper part of face box
-      const fx = Math.floor(x + w * 0.18);
-      const fy = Math.floor(y + h * 0.04);
-      const fw = Math.max(1, Math.floor(w * 0.64));
-      const fh = Math.max(1, Math.floor(h * 0.28));
+      // MediaPipe 的框主要包住五官，額頭與髮際線在框的上方；可用滑桿微調
+      const offsetRatio = Number(offsetSlider.value) / 100;
+      const fx = Math.floor(x + w * 0.20);
+      const fy = isFallback
+        ? Math.floor(y + h * 0.04)
+        : Math.floor(y + h * offsetRatio);
+      const fw = Math.max(1, Math.floor(w * 0.60));
+      const fh = Math.max(1, Math.floor(h * (isFallback ? 0.28 : 0.40)));
 
       const clampedFx = Math.max(0, Math.min(canvas.width - 1, fx));
       const clampedFy = Math.max(0, Math.min(canvas.height - 1, fy));
@@ -232,14 +269,25 @@
 
       const img = ctx.getImageData(clampedFx, clampedFy, clampedFw, clampedFh);
       const data = img.data;
+      const minY = Number(lumaSlider.value);
       let skinPixels = 0;
       const total = data.length / 4;
 
+      const showMask = maskToggle.checked;
       for (let i = 0; i < data.length; i += 4) {
-        const [H, S, V] = rgbToHsvOpenCV(data[i], data[i + 1], data[i + 2]);
-        if ((H >= 0 && H <= 25) && S >= 28 && S <= 185 && V >= 65) {
+        if (isSkinPixel(data[i], data[i + 1], data[i + 2], minY)) {
           skinPixels++;
+          if (showMask) {
+            // 輕微疊加半透明綠色方便確認辨識範圍
+            data[i]     = Math.min(255, Math.floor(data[i] * 0.55 + 16));
+            data[i + 1] = Math.min(255, Math.floor(data[i + 1] * 0.55 + 185));
+            data[i + 2] = Math.min(255, Math.floor(data[i + 2] * 0.55 + 129));
+          }
         }
+      }
+
+      if (showMask) {
+        ctx.putImageData(img, clampedFx, clampedFy);
       }
 
       const ratio = (skinPixels / total) * 100;
@@ -352,7 +400,7 @@
 
       const activeBox = usingFallbackBox ? getFallbackBox() : lastFaceBox;
       if (activeBox) {
-        const res = computeForeheadSkinRatio(activeBox);
+        const res = computeForeheadSkinRatio(activeBox, usingFallbackBox);
         if (res) {
           ratioHistory.push(res.ratio);
           if (ratioHistory.length > 20) ratioHistory.shift();
@@ -378,8 +426,23 @@
       aiBtn.disabled = false;
     }
 
+    function renderStaticImage() {
+      if (!staticImage) return;
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      ctx.drawImage(staticImage, 0, 0, canvas.width, canvas.height);
+      idleOverlay.classList.add('hidden');
+      const box = getFallbackBox();
+      const res = computeForeheadSkinRatio(box, true);
+      if (res) {
+        drawOverlay(box, res.roi);
+        detectorStatusEl.textContent = '靜態照片（中央引導框）';
+        applyFinalResult(res.ratio);
+      }
+    }
+
     startBtn.addEventListener('click', async () => {
       clearNotice();
+      staticImage = null;
       aiResultEl.classList.add('hidden');
       if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
         showNotice('目前的瀏覽器不支援相機存取，或非 HTTPS 環境，請改用「上傳照片測試」。');
@@ -434,16 +497,8 @@
 
       const img = new Image();
       img.onload = () => {
-        ctx.clearRect(0, 0, canvas.width, canvas.height);
-        ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-        idleOverlay.classList.add('hidden');
-        const box = getFallbackBox();
-        const res = computeForeheadSkinRatio(box);
-        if (res) {
-          drawOverlay(box, res.roi);
-          detectorStatusEl.textContent = '靜態照片（中央引導框）';
-          applyFinalResult(res.ratio);
-        }
+        staticImage = img;
+        renderStaticImage();
       };
       img.src = URL.createObjectURL(file);
     });
