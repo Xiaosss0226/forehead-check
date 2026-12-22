@@ -16,7 +16,7 @@
     <header class="mb-6 flex flex-col sm:flex-row sm:items-end sm:justify-between gap-3 border-b border-slate-800 pb-4">
       <div>
         <span class="inline-block text-xs font-medium px-2.5 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 mb-2">
-          純前端 HTTPS 版・自適應比例 + 頭髮區整合比對
+          純前端 HTTPS 版・自適應直橫比例 + 頭髮區整合比對
         </span>
         <h1 class="text-2xl sm:text-3xl font-bold tracking-tight">額頭露出比例與髮際線 AI 檢測工具</h1>
         <p class="text-sm text-slate-400 mt-1">
@@ -32,9 +32,9 @@
     <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
       <!-- Left: Camera / Canvas -->
       <section class="lg:col-span-7 space-y-4">
-        <div id="cameraWrapper" class="relative bg-slate-900 border border-slate-800 rounded-2xl overflow-hidden w-full max-h-[70vh] flex items-center justify-center">
+        <div id="cameraWrapper" class="relative bg-slate-900 border border-slate-800 rounded-2xl overflow-hidden w-full max-h-[72vh] aspect-[3/4] sm:aspect-[4/3] mx-auto flex items-center justify-center">
           <video id="video" playsinline muted class="hidden"></video>
-          <canvas id="canvas" width="640" height="480" class="w-full h-auto max-h-[70vh] object-contain"></canvas>
+          <canvas id="canvas" width="480" height="640" class="w-full h-full object-contain"></canvas>
 
           <div id="idleOverlay" class="absolute inset-0 bg-slate-950/85 flex flex-col items-center justify-center p-6 text-center">
             <div class="w-14 h-14 rounded-2xl bg-emerald-500/15 border border-emerald-500/30 flex items-center justify-center mb-3 text-2xl">
@@ -42,7 +42,7 @@
             </div>
             <h2 class="text-lg font-semibold mb-1">準備開始額頭比例檢測</h2>
             <p class="text-sm text-slate-400 max-w-sm mb-4">
-              點擊「開始辨識（開啟攝像頭）」或「上傳照片測試」。系統會依裝置與鏡頭比例自動調整畫面。
+              點擊「開始辨識（開啟攝像頭）」或「上傳照片測試」。手機自動使用直向比例，電腦自動使用橫向比例。
             </p>
           </div>
 
@@ -178,6 +178,7 @@
   <script>
     const video = document.getElementById('video');
     const canvas = document.getElementById('canvas');
+    const cameraWrapper = document.getElementById('cameraWrapper');
     const ctx = canvas.getContext('2d', { willReadFrequently: true });
     const startBtn = document.getElementById('startBtn');
     const stopBtn = document.getElementById('stopBtn');
@@ -215,25 +216,43 @@
     let isDetecting = false;
     let staticImage = null;
 
-    // 依裝置與來源比例自動決定畫布尺寸（限制最大邊避免手機/桌機過重）
+    function isMobileViewport() {
+      return window.matchMedia('(max-width: 767px)').matches || window.matchMedia('(pointer: coarse)').matches;
+    }
+
     function syncCanvasAspect(srcW, srcH) {
       let w = srcW || 0;
       let h = srcH || 0;
 
       if (!w || !h) {
-        const isPortraitDevice = window.matchMedia('(orientation: portrait)').matches || window.innerWidth < 768;
-        w = isPortraitDevice ? 480 : 640;
-        h = isPortraitDevice ? 640 : 480;
+        const mobile = isMobileViewport();
+        w = mobile ? 480 : 640;
+        h = mobile ? 640 : 480;
+      } else if (isMobileViewport() && w > h) {
+        // 手機端若鏡頭回傳橫向尺寸，對調為直向基準避免擠壓
+        [w, h] = [h, w];
+      } else if (!isMobileViewport() && h > w) {
+        // 桌機端維持橫向基準
+        [w, h] = [h, w];
       }
 
       const maxDim = 720;
       const scale = Math.min(1, maxDim / Math.max(w, h));
-      canvas.width = Math.max(1, Math.round(w * scale));
-      canvas.height = Math.max(1, Math.round(h * scale));
-      canvas.style.aspectRatio = `${canvas.width} / ${canvas.height}`;
+      const nextW = Math.max(1, Math.round(w * scale));
+      const nextH = Math.max(1, Math.round(h * scale));
+
+      const sizeChanged = canvas.width !== nextW || canvas.height !== nextH;
+      if (sizeChanged) {
+        canvas.width = nextW;
+        canvas.height = nextH;
+        lastFaceBox = null;
+      }
+
+      cameraWrapper.style.aspectRatio = `${nextW} / ${nextH}`;
+      return sizeChanged;
     }
 
-    // 螢幕旋轉或視窗縮放時，若未開鏡頭則依裝置方向重算預設比例
+    // 螢幕旋轉或視窗縮放時重新對齊比例
     window.addEventListener('resize', () => {
       if (isRunning && video.videoWidth && video.videoHeight) {
         syncCanvasAspect(video.videoWidth, video.videoHeight);
@@ -446,18 +465,22 @@
       if (!isRunning) return;
 
       if (video.videoWidth && video.videoHeight) {
-        const prevW = canvas.width;
-        const prevH = canvas.height;
         syncCanvasAspect(video.videoWidth, video.videoHeight);
-        if (prevW !== canvas.width || prevH !== canvas.height) {
-          lastFaceBox = null;
-        }
       }
+
+      // 等比繪製並維持鏡像，避免影像被拉扯變形
+      const srcW = video.videoWidth || canvas.width;
+      const srcH = video.videoHeight || canvas.height;
+      const scale = Math.max(canvas.width / srcW, canvas.height / srcH);
+      const drawW = srcW * scale;
+      const drawH = srcH * scale;
+      const dx = (canvas.width - drawW) / 2;
+      const dy = (canvas.height - drawH) / 2;
 
       ctx.save();
       ctx.translate(canvas.width, 0);
       ctx.scale(-1, 1);
-      ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+      ctx.drawImage(video, dx, dy, drawW, drawH);
       ctx.restore();
 
       if (faceDetector && !usingFallbackBox && !isDetecting) {
@@ -500,9 +523,18 @@
 
     function renderStaticImage() {
       if (!staticImage) return;
-      syncCanvasAspect(staticImage.naturalWidth || staticImage.width, staticImage.naturalHeight || staticImage.height);
+      const srcW = staticImage.naturalWidth || staticImage.width;
+      const srcH = staticImage.naturalHeight || staticImage.height;
+      syncCanvasAspect(srcW, srcH);
+
+      const scale = Math.max(canvas.width / srcW, canvas.height / srcH);
+      const drawW = srcW * scale;
+      const drawH = srcH * scale;
+      const dx = (canvas.width - drawW) / 2;
+      const dy = (canvas.height - drawH) / 2;
+
       ctx.clearRect(0, 0, canvas.width, canvas.height);
-      ctx.drawImage(staticImage, 0, 0, canvas.width, canvas.height);
+      ctx.drawImage(staticImage, dx, dy, drawW, drawH);
       idleOverlay.classList.add('hidden');
       const box = getFallbackBox();
       const res = computeHeadAndForeheadRatio(box, true);
@@ -522,12 +554,12 @@
         return;
       }
       try {
-        const isPortrait = window.matchMedia('(orientation: portrait)').matches || window.innerWidth < 768;
+        const mobile = isMobileViewport();
         stream = await navigator.mediaDevices.getUserMedia({
           video: {
             facingMode: 'user',
-            width: { ideal: isPortrait ? 480 : 640 },
-            height: { ideal: isPortrait ? 640 : 480 }
+            width: { ideal: mobile ? 480 : 640 },
+            height: { ideal: mobile ? 640 : 480 }
           },
           audio: false
         });
