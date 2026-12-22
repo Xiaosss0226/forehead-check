@@ -16,7 +16,7 @@
     <header class="mb-6 flex flex-col sm:flex-row sm:items-end sm:justify-between gap-3 border-b border-slate-800 pb-4">
       <div>
         <span class="inline-block text-xs font-medium px-2.5 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 mb-2">
-          純前端 HTTPS 版・頭髮區整合比對
+          純前端 HTTPS 版・自適應比例 + 頭髮區整合比對
         </span>
         <h1 class="text-2xl sm:text-3xl font-bold tracking-tight">額頭露出比例與髮際線 AI 檢測工具</h1>
         <p class="text-sm text-slate-400 mt-1">
@@ -32,9 +32,9 @@
     <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
       <!-- Left: Camera / Canvas -->
       <section class="lg:col-span-7 space-y-4">
-        <div class="relative bg-slate-900 border border-slate-800 rounded-2xl overflow-hidden aspect-[4/3] flex items-center justify-center">
+        <div id="cameraWrapper" class="relative bg-slate-900 border border-slate-800 rounded-2xl overflow-hidden w-full max-h-[70vh] flex items-center justify-center">
           <video id="video" playsinline muted class="hidden"></video>
-          <canvas id="canvas" width="640" height="480" class="w-full h-full object-cover"></canvas>
+          <canvas id="canvas" width="640" height="480" class="w-full h-auto max-h-[70vh] object-contain"></canvas>
 
           <div id="idleOverlay" class="absolute inset-0 bg-slate-950/85 flex flex-col items-center justify-center p-6 text-center">
             <div class="w-14 h-14 rounded-2xl bg-emerald-500/15 border border-emerald-500/30 flex items-center justify-center mb-3 text-2xl">
@@ -42,7 +42,7 @@
             </div>
             <h2 class="text-lg font-semibold mb-1">準備開始額頭比例檢測</h2>
             <p class="text-sm text-slate-400 max-w-sm mb-4">
-              點擊「開始辨識（開啟攝像頭）」或「上傳照片測試」。系統會同時框出頭部與髮區並估算額頭比重。
+              點擊「開始辨識（開啟攝像頭）」或「上傳照片測試」。系統會依裝置與鏡頭比例自動調整畫面。
             </p>
           </div>
 
@@ -121,7 +121,7 @@
             </div>
           </div>
           <div id="basicAdvice" class="text-sm text-slate-300 bg-slate-950/60 border border-slate-800 rounded-xl p-3.5 leading-relaxed">
-            完成辨識後，這裡會顯示對應的頭皮與髮際線分級保養建議（區間：<25%、25%–<35%、35%–<45%、45%+）。
+            完成辨識後，這裡會顯示對應的頭皮與髮際線分級保養建議（區間：&lt;25%、25%–&lt;35%、35%–&lt;45%、45%+）。
           </div>
         </div>
 
@@ -215,6 +215,35 @@
     let isDetecting = false;
     let staticImage = null;
 
+    // 依裝置與來源比例自動決定畫布尺寸（限制最大邊避免手機/桌機過重）
+    function syncCanvasAspect(srcW, srcH) {
+      let w = srcW || 0;
+      let h = srcH || 0;
+
+      if (!w || !h) {
+        const isPortraitDevice = window.matchMedia('(orientation: portrait)').matches || window.innerWidth < 768;
+        w = isPortraitDevice ? 480 : 640;
+        h = isPortraitDevice ? 640 : 480;
+      }
+
+      const maxDim = 720;
+      const scale = Math.min(1, maxDim / Math.max(w, h));
+      canvas.width = Math.max(1, Math.round(w * scale));
+      canvas.height = Math.max(1, Math.round(h * scale));
+      canvas.style.aspectRatio = `${canvas.width} / ${canvas.height}`;
+    }
+
+    // 螢幕旋轉或視窗縮放時，若未開鏡頭則依裝置方向重算預設比例
+    window.addEventListener('resize', () => {
+      if (isRunning && video.videoWidth && video.videoHeight) {
+        syncCanvasAspect(video.videoWidth, video.videoHeight);
+      } else if (staticImage) {
+        renderStaticImage();
+      } else {
+        syncCanvasAspect(0, 0);
+      }
+    });
+
     function syncSliders(redrawStatic = true) {
       crownVal.textContent = `${crownSlider.value}%`;
       offsetVal.textContent = `${offsetSlider.value}%`;
@@ -265,7 +294,6 @@
       const minY = Number(lumaSlider.value);
       const showMask = maskToggle.checked;
 
-      // 1. 完整頭部＋髮區框（含頭頂延伸與左右髮際）
       const headBox = clampRect(
         box.x - box.w * 0.08,
         box.y - box.h * crownRatio,
@@ -273,12 +301,10 @@
         box.h * (crownRatio + 0.24)
       );
 
-      // 2. 額頭偵測區（中上段，避開兩側極端背景）
       const foreheadBox = isFallback
         ? clampRect(box.x + box.w * 0.18, box.y + box.h * 0.03, box.w * 0.64, box.h * 0.26)
         : clampRect(box.x + box.w * 0.18, box.y + box.h * offsetRatio, box.w * 0.64, box.h * 0.34);
 
-      // 3. 髮區估算框（頭頂到額頭上緣之間）
       const hairBox = clampRect(
         headBox.x + headBox.w * 0.10,
         headBox.y,
@@ -286,7 +312,6 @@
         Math.max(4, foreheadBox.y - headBox.y + foreheadBox.h * 0.15)
       );
 
-      // 計算額頭膚色像素
       const fImg = ctx.getImageData(foreheadBox.x, foreheadBox.y, foreheadBox.w, foreheadBox.h);
       const fData = fImg.data;
       let foreheadSkin = 0;
@@ -302,7 +327,6 @@
       }
       if (showMask) ctx.putImageData(fImg, foreheadBox.x, foreheadBox.y);
 
-      // 計算髮區非膚色且非極暗雜訊像素（近似頭髮覆蓋量）
       const hImg = ctx.getImageData(hairBox.x, hairBox.y, hairBox.w, hairBox.h);
       const hData = hImg.data;
       let hairPixels = 0;
@@ -325,7 +349,6 @@
       const denom = foreheadSkin + hairPixels;
       if (denom <= 0) return null;
 
-      // 額頭／髮區比重（避免單純用 ROI 面積導致比例偏高）
       const ratio = (foreheadSkin / denom) * 100;
       return { ratio, headBox, foreheadBox, hairBox };
     }
@@ -413,13 +436,23 @@
     }
 
     function getFallbackBox() {
-      const w = canvas.width * 0.44;
-      const h = canvas.height * 0.54;
+      const isPortrait = canvas.height > canvas.width;
+      const w = canvas.width * (isPortrait ? 0.58 : 0.44);
+      const h = canvas.height * (isPortrait ? 0.44 : 0.54);
       return { x: (canvas.width - w) / 2, y: canvas.height * 0.30, w, h };
     }
 
     function processFrame() {
       if (!isRunning) return;
+
+      if (video.videoWidth && video.videoHeight) {
+        const prevW = canvas.width;
+        const prevH = canvas.height;
+        syncCanvasAspect(video.videoWidth, video.videoHeight);
+        if (prevW !== canvas.width || prevH !== canvas.height) {
+          lastFaceBox = null;
+        }
+      }
 
       ctx.save();
       ctx.translate(canvas.width, 0);
@@ -467,6 +500,7 @@
 
     function renderStaticImage() {
       if (!staticImage) return;
+      syncCanvasAspect(staticImage.naturalWidth || staticImage.width, staticImage.naturalHeight || staticImage.height);
       ctx.clearRect(0, 0, canvas.width, canvas.height);
       ctx.drawImage(staticImage, 0, 0, canvas.width, canvas.height);
       idleOverlay.classList.add('hidden');
@@ -488,14 +522,21 @@
         return;
       }
       try {
+        const isPortrait = window.matchMedia('(orientation: portrait)').matches || window.innerWidth < 768;
         stream = await navigator.mediaDevices.getUserMedia({
-          video: { facingMode: 'user', width: { ideal: 640 }, height: { ideal: 480 } },
+          video: {
+            facingMode: 'user',
+            width: { ideal: isPortrait ? 480 : 640 },
+            height: { ideal: isPortrait ? 640 : 480 }
+          },
           audio: false
         });
         video.srcObject = stream;
         await video.play();
+        syncCanvasAspect(video.videoWidth, video.videoHeight);
         if (!faceDetector && !usingFallbackBox) initMediaPipe();
         ratioHistory = [];
+        lastFaceBox = null;
         isRunning = true;
         idleOverlay.classList.add('hidden');
         liveBadge.classList.remove('hidden');
@@ -584,6 +625,8 @@
         aiBtn.textContent = '產生 Gemini AI 專屬建議';
       }
     });
+
+    syncCanvasAspect(0, 0);
   </script>
 </body>
 </html>
