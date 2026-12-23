@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>額頭露出比例與髮際線 AI 檢測工具</title>
-  <meta name="description" content="完全在瀏覽器端執行的即時額頭露出比例與髮際線檢測工具，支援攝像頭權限詢問、頭髮區整合比對、四段分級保養建議與 Gemini AI 客製化建議。" />
+  <meta name="description" content="完全在瀏覽器端執行的即時額頭露出比例與髮際線檢測工具，支援攝像頭權限詢問、頭髮區整合比對、免 API 本機客製化建議與選填 Gemini API。" />
   <script src="https://cdn.tailwindcss.com"></script>
   <script src="https://cdn.jsdelivr.net/npm/@mediapipe/face_detection/face_detection.js" crossorigin="anonymous"></script>
   <style>
@@ -16,7 +16,7 @@
     <header class="mb-6 flex flex-col sm:flex-row sm:items-end sm:justify-between gap-3 border-b border-slate-800 pb-4">
       <div>
         <span class="inline-block text-xs font-medium px-2.5 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 mb-2">
-          純前端 HTTPS 版・自適應直橫比例 + 頭髮區整合比對
+          純前端 HTTPS 版・免 API 直接出建議 + 頭髮區整合比對
         </span>
         <h1 class="text-2xl sm:text-3xl font-bold tracking-tight">額頭露出比例與髮際線 AI 檢測工具</h1>
         <p class="text-sm text-slate-400 mt-1">
@@ -106,11 +106,11 @@
         <div id="noticeBox" class="hidden text-xs rounded-xl border border-amber-500/40 bg-amber-500/10 text-amber-200 px-3.5 py-2.5"></div>
       </section>
 
-      <!-- Right: Results & AI -->
+      <!-- Right: Results & Advice -->
       <aside class="lg:col-span-5 space-y-4">
-        <div class="bg-slate-900 border border-slate-800 rounded-2xl p-5">
-          <h2 class="text-base font-semibold mb-3">檢測結果與分級建議</h2>
-          <div class="grid grid-cols-2 gap-3 mb-4">
+        <div class="bg-slate-900 border border-slate-800 rounded-2xl p-5 space-y-4">
+          <h2 class="text-base font-semibold">檢測結果與客製化建議（免 API）</h2>
+          <div class="grid grid-cols-2 gap-3">
             <div class="bg-slate-950/70 border border-slate-800 rounded-xl p-3">
               <div class="text-xs text-slate-400">額頭／髮區比重</div>
               <div id="finalRatio" class="text-2xl font-bold text-emerald-300 mt-1">--%</div>
@@ -119,25 +119,6 @@
               <div class="text-xs text-slate-400">分級判定</div>
               <div id="levelBadge" class="text-sm font-semibold text-slate-300 mt-2">等待檢測</div>
             </div>
-          </div>
-          <div id="basicAdvice" class="text-sm text-slate-300 bg-slate-950/60 border border-slate-800 rounded-xl p-3.5 leading-relaxed">
-            完成辨識後，這裡會顯示對應的頭皮與髮際線分級保養建議（區間：&lt;25%、25%–&lt;35%、35%–&lt;45%、45%+）。
-          </div>
-        </div>
-
-        <div class="bg-slate-900 border border-slate-800 rounded-2xl p-5 space-y-3">
-          <div class="flex items-center justify-between">
-            <h2 class="text-base font-semibold">Gemini AI 客製化建議</h2>
-            <span class="text-[11px] px-2 py-0.5 rounded bg-sky-500/15 text-sky-300 border border-sky-500/30">手動觸發</span>
-          </div>
-          <p class="text-xs text-slate-400 leading-relaxed">
-            金鑰僅存於本次分頁記憶體，不會寫死在網頁原始碼中。
-          </p>
-
-          <div>
-            <label class="block text-xs text-slate-300 mb-1">Gemini API Key（選填）</label>
-            <input id="apiKeyInput" type="password" placeholder="AIza..."
-              class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-sm text-slate-100 focus:outline-none focus:border-emerald-400" />
           </div>
 
           <div class="grid grid-cols-2 gap-2.5">
@@ -159,18 +140,43 @@
             </div>
           </div>
 
-          <button id="aiBtn" type="button" disabled
-            class="w-full bg-sky-500 hover:bg-sky-400 disabled:bg-slate-800 disabled:text-slate-500 text-slate-950 font-semibold py-2.5 px-4 rounded-xl transition cursor-pointer disabled:cursor-not-allowed text-sm">
-            產生 Gemini AI 專屬建議
-          </button>
-
-          <div id="aiResult" class="hidden text-sm text-slate-200 bg-slate-950/80 border border-sky-500/30 rounded-xl p-3.5 leading-relaxed whitespace-pre-line"></div>
+          <div id="basicAdvice" class="text-sm text-slate-300 bg-slate-950/60 border border-slate-800 rounded-xl p-3.5 leading-relaxed whitespace-pre-line">
+            完成辨識後，這裡會直接顯示分級判定與本機客製化保養建議（免 API、免網路、零限流）。
+          </div>
         </div>
+
+        <!-- Optional Gemini API Section (collapsed by default) -->
+        <details class="bg-slate-900 border border-slate-800 rounded-2xl p-5">
+          <summary class="text-sm font-semibold cursor-pointer flex items-center justify-between list-none">
+            <span>進階選配：雲端 Gemini API 改寫（需自備 Key）</span>
+            <span class="text-[11px] px-2 py-0.5 rounded bg-slate-800 text-slate-300 border border-slate-700">選填</span>
+          </summary>
+          <div class="mt-3 space-y-3">
+            <p class="text-xs text-slate-400 leading-relaxed">
+              若瀏覽器或學校網路封鎖跨網域呼叫、模型 ID 停用或金鑰受限，會顯示連線錯誤；不填 Key 也不影響上方建議。
+            </p>
+            <div>
+              <label class="block text-xs text-slate-300 mb-1">Gemini API Key</label>
+              <input id="apiKeyInput" type="password" placeholder="AIza..."
+                class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-sm text-slate-100 focus:outline-none focus:border-emerald-400" />
+            </div>
+            <div>
+              <label class="block text-xs text-slate-300 mb-1">模型 ID（可依帳號可用模型調整）</label>
+              <input id="modelInput" type="text" value="gemini-3.8-flash"
+                class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-sm text-slate-100 focus:outline-none focus:border-sky-400" />
+            </div>
+            <button id="aiBtn" type="button" disabled
+              class="w-full bg-sky-500 hover:bg-sky-400 disabled:bg-slate-800 disabled:text-slate-500 text-slate-950 font-semibold py-2.5 px-4 rounded-xl transition cursor-pointer disabled:cursor-not-allowed text-sm">
+              產生 Gemini AI 專屬建議
+            </button>
+            <div id="aiResult" class="hidden text-sm text-slate-200 bg-slate-950/80 border border-sky-500/30 rounded-xl p-3.5 leading-relaxed whitespace-pre-line"></div>
+          </div>
+        </details>
       </aside>
     </div>
 
     <footer class="mt-8 pt-4 border-t border-slate-800 text-xs text-slate-500 flex flex-col sm:flex-row justify-between gap-2">
-      <span>隱私說明：相機畫面與像素比對皆在本機瀏覽器執行；僅在你點擊「產生 Gemini AI 專屬建議」時傳送比例與文字選項。</span>
+      <span>隱私說明：相機畫面、像素比對與預設客製化建議皆在本機瀏覽器執行。</span>
       <span>本工具僅供一般頭皮與髮型保養參考，非醫療診斷依據。</span>
     </footer>
   </div>
@@ -193,6 +199,7 @@
     const detectorStatusEl = document.getElementById('detectorStatus');
     const noticeBox = document.getElementById('noticeBox');
     const apiKeyInput = document.getElementById('apiKeyInput');
+    const modelInput = document.getElementById('modelInput');
     const sleepSelect = document.getElementById('sleepSelect');
     const oilSelect = document.getElementById('oilSelect');
     const aiBtn = document.getElementById('aiBtn');
@@ -229,10 +236,8 @@
         w = mobile ? 480 : 640;
         h = mobile ? 640 : 480;
       } else if (isMobileViewport() && w > h) {
-        // 手機端若鏡頭回傳橫向尺寸，對調為直向基準避免擠壓
         [w, h] = [h, w];
       } else if (!isMobileViewport() && h > w) {
-        // 桌機端維持橫向基準
         [w, h] = [h, w];
       }
 
@@ -252,7 +257,6 @@
       return sizeChanged;
     }
 
-    // 螢幕旋轉或視窗縮放時重新對齊比例
     window.addEventListener('resize', () => {
       if (isRunning && video.videoWidth && video.videoHeight) {
         syncCanvasAspect(video.videoWidth, video.videoHeight);
@@ -275,6 +279,13 @@
     lumaSlider.addEventListener('input', () => syncSliders(true));
     maskToggle.addEventListener('change', () => {
       if (staticImage && !isRunning) renderStaticImage();
+    });
+
+    sleepSelect.addEventListener('change', () => {
+      if (lastFinalRatio !== null) applyFinalResult(lastFinalRatio);
+    });
+    oilSelect.addEventListener('change', () => {
+      if (lastFinalRatio !== null) applyFinalResult(lastFinalRatio);
     });
 
     function showNotice(msg) {
@@ -359,306 +370,4 @@
           if (showMask) {
             hData[i]     = Math.min(255, Math.floor(r * 0.65 + 168));
             hData[i + 1] = Math.min(255, Math.floor(g * 0.65 + 85));
-            hData[i + 2] = Math.min(255, Math.floor(b * 0.65 + 247));
-          }
-        }
-      }
-      if (showMask) ctx.putImageData(hImg, hairBox.x, hairBox.y);
-
-      const denom = foreheadSkin + hairPixels;
-      if (denom <= 0) return null;
-
-      const ratio = (foreheadSkin / denom) * 100;
-      return { ratio, headBox, foreheadBox, hairBox };
-    }
-
-    function getLevelInfo(ratio) {
-      if (ratio < 25) {
-        return {
-          label: '低露出（<25%）',
-          color: 'text-emerald-300',
-          advice: '額頭相較髮區比例偏低，多見於瀏海遮蓋或髮際線較低。建議維持溫和清潔，避免悶住額頭導致出油或粉刺。'
-        };
-      } else if (ratio < 35) {
-        return {
-          label: '正常偏低（25%–<35%）',
-          color: 'text-sky-300',
-          advice: '額頭與髮區比重落在自然舒適區間。保持規律作息與清潔即可，造型品記得確實洗淨髮際線。'
-        };
-      } else if (ratio < 45) {
-        return {
-          label: '中高露出（35%–<45%）',
-          color: 'text-amber-300',
-          advice: '額頭比重略高。建議留意綁髮或吹整是否過度拉扯髮際線，並可適度搭配頭皮養護。'
-        };
-      } else {
-        return {
-          label: '高露出（45%+）',
-          color: 'text-rose-300',
-          advice: '額頭比重明顯偏高。先確認光線與頭頂延伸框是否對齊；若長期觀察到髮際線後退，建議諮詢皮膚科醫師。'
-        };
-      }
-    }
-
-    function drawOverlay(faceBox, res) {
-      ctx.save();
-      if (faceBox) {
-        ctx.strokeStyle = usingFallbackBox ? 'rgba(251, 191, 36, 0.9)' : 'rgba(52, 211, 153, 0.9)';
-        ctx.lineWidth = 2;
-        ctx.strokeRect(faceBox.x, faceBox.y, faceBox.w, faceBox.h);
-      }
-      if (res?.headBox) {
-        ctx.strokeStyle = 'rgba(192, 132, 252, 0.9)';
-        ctx.lineWidth = 2;
-        ctx.strokeRect(res.headBox.x, res.headBox.y, res.headBox.w, res.headBox.h);
-      }
-      if (res?.foreheadBox) {
-        ctx.strokeStyle = 'rgba(56, 189, 248, 0.95)';
-        ctx.lineWidth = 2;
-        ctx.setLineDash([6, 4]);
-        ctx.strokeRect(res.foreheadBox.x, res.foreheadBox.y, res.foreheadBox.w, res.foreheadBox.h);
-      }
-      ctx.restore();
-    }
-
-    function initMediaPipe() {
-      if (typeof FaceDetection === 'undefined') {
-        usingFallbackBox = true;
-        detectorStatusEl.textContent = '中央引導框備援模式';
-        showNotice('未載入 MediaPipe 人臉模型，已切換為中央引導框備援模式，請將臉部與頭頂對齊框線。');
-        return;
-      }
-      try {
-        faceDetector = new FaceDetection({
-          locateFile: (file) => `https://cdn.jsdelivr.net/npm/@mediapipe/face_detection/${file}`
-        });
-        faceDetector.setOptions({ model: 'short', minDetectionConfidence: 0.5 });
-        faceDetector.onResults((results) => {
-          if (results.detections && results.detections.length > 0) {
-            const bb = results.detections[0].boundingBox;
-            lastFaceBox = {
-              x: (bb.xCenter - bb.width / 2) * canvas.width,
-              y: (bb.yCenter - bb.height / 2) * canvas.height,
-              w: bb.width * canvas.width,
-              h: bb.height * canvas.height
-            };
-          } else {
-            lastFaceBox = null;
-          }
-        });
-        usingFallbackBox = false;
-        detectorStatusEl.textContent = 'MediaPipe 人臉追蹤';
-      } catch (e) {
-        usingFallbackBox = true;
-        detectorStatusEl.textContent = '中央引導框備援模式';
-      }
-    }
-
-    function getFallbackBox() {
-      const isPortrait = canvas.height > canvas.width;
-      const w = canvas.width * (isPortrait ? 0.58 : 0.44);
-      const h = canvas.height * (isPortrait ? 0.44 : 0.54);
-      return { x: (canvas.width - w) / 2, y: canvas.height * 0.30, w, h };
-    }
-
-    function processFrame() {
-      if (!isRunning) return;
-
-      if (video.videoWidth && video.videoHeight) {
-        syncCanvasAspect(video.videoWidth, video.videoHeight);
-      }
-
-      // 等比繪製並維持鏡像，避免影像被拉扯變形
-      const srcW = video.videoWidth || canvas.width;
-      const srcH = video.videoHeight || canvas.height;
-      const scale = Math.max(canvas.width / srcW, canvas.height / srcH);
-      const drawW = srcW * scale;
-      const drawH = srcH * scale;
-      const dx = (canvas.width - drawW) / 2;
-      const dy = (canvas.height - drawH) / 2;
-
-      ctx.save();
-      ctx.translate(canvas.width, 0);
-      ctx.scale(-1, 1);
-      ctx.drawImage(video, dx, dy, drawW, drawH);
-      ctx.restore();
-
-      if (faceDetector && !usingFallbackBox && !isDetecting) {
-        isDetecting = true;
-        faceDetector.send({ image: canvas })
-          .catch(() => {
-            usingFallbackBox = true;
-            detectorStatusEl.textContent = '中央引導框備援模式';
-          })
-          .finally(() => { isDetecting = false; });
-      }
-
-      const activeBox = usingFallbackBox ? getFallbackBox() : lastFaceBox;
-      if (activeBox) {
-        const res = computeHeadAndForeheadRatio(activeBox, usingFallbackBox);
-        if (res) {
-          ratioHistory.push(res.ratio);
-          if (ratioHistory.length > 20) ratioHistory.shift();
-          const smooth = ratioHistory.reduce((a, b) => a + b, 0) / ratioHistory.length;
-          liveRatioEl.textContent = `${res.ratio.toFixed(1)}%`;
-          smoothRatioEl.textContent = `${smooth.toFixed(1)}%`;
-          drawOverlay(activeBox, res);
-        }
-      } else {
-        liveRatioEl.textContent = '--%';
-      }
-
-      rafId = requestAnimationFrame(processFrame);
-    }
-
-    function applyFinalResult(ratio) {
-      lastFinalRatio = ratio;
-      const info = getLevelInfo(ratio);
-      finalRatioEl.textContent = `${ratio.toFixed(1)}%`;
-      levelBadgeEl.textContent = info.label;
-      levelBadgeEl.className = `text-sm font-semibold mt-2 ${info.color}`;
-      basicAdviceEl.textContent = info.advice;
-      aiBtn.disabled = false;
-    }
-
-    function renderStaticImage() {
-      if (!staticImage) return;
-      const srcW = staticImage.naturalWidth || staticImage.width;
-      const srcH = staticImage.naturalHeight || staticImage.height;
-      syncCanvasAspect(srcW, srcH);
-
-      const scale = Math.max(canvas.width / srcW, canvas.height / srcH);
-      const drawW = srcW * scale;
-      const drawH = srcH * scale;
-      const dx = (canvas.width - drawW) / 2;
-      const dy = (canvas.height - drawH) / 2;
-
-      ctx.clearRect(0, 0, canvas.width, canvas.height);
-      ctx.drawImage(staticImage, dx, dy, drawW, drawH);
-      idleOverlay.classList.add('hidden');
-      const box = getFallbackBox();
-      const res = computeHeadAndForeheadRatio(box, true);
-      if (res) {
-        drawOverlay(box, res);
-        detectorStatusEl.textContent = '靜態照片（中央引導框）';
-        applyFinalResult(res.ratio);
-      }
-    }
-
-    startBtn.addEventListener('click', async () => {
-      clearNotice();
-      staticImage = null;
-      aiResultEl.classList.add('hidden');
-      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-        showNotice('目前的瀏覽器不支援相機存取，或非 HTTPS 環境，請改用「上傳照片測試」。');
-        return;
-      }
-      try {
-        const mobile = isMobileViewport();
-        stream = await navigator.mediaDevices.getUserMedia({
-          video: {
-            facingMode: 'user',
-            width: { ideal: mobile ? 480 : 640 },
-            height: { ideal: mobile ? 640 : 480 }
-          },
-          audio: false
-        });
-        video.srcObject = stream;
-        await video.play();
-        syncCanvasAspect(video.videoWidth, video.videoHeight);
-        if (!faceDetector && !usingFallbackBox) initMediaPipe();
-        ratioHistory = [];
-        lastFaceBox = null;
-        isRunning = true;
-        idleOverlay.classList.add('hidden');
-        liveBadge.classList.remove('hidden');
-        startBtn.disabled = true;
-        stopBtn.disabled = false;
-        aiBtn.disabled = true;
-        processFrame();
-      } catch (err) {
-        showNotice('無法開啟攝像頭（可能未允許權限或找不到鏡頭），你可以直接點擊「上傳照片測試」。');
-      }
-    });
-
-    stopBtn.addEventListener('click', () => {
-      isRunning = false;
-      if (rafId) cancelAnimationFrame(rafId);
-      if (stream) {
-        stream.getTracks().forEach((t) => t.stop());
-        stream = null;
-      }
-      startBtn.disabled = false;
-      stopBtn.disabled = true;
-      liveBadge.classList.add('hidden');
-
-      if (ratioHistory.length > 0) {
-        const avg = ratioHistory.reduce((a, b) => a + b, 0) / ratioHistory.length;
-        applyFinalResult(avg);
-      } else {
-        showNotice('尚未偵測到穩定的額頭數據，請重新開啟並保持光線充足。');
-      }
-    });
-
-    uploadInput.addEventListener('change', (e) => {
-      const file = e.target.files?.[0];
-      if (!file) return;
-      clearNotice();
-      aiResultEl.classList.add('hidden');
-      if (isRunning) stopBtn.click();
-
-      const img = new Image();
-      img.onload = () => {
-        staticImage = img;
-        renderStaticImage();
-      };
-      img.src = URL.createObjectURL(file);
-    });
-
-    aiBtn.addEventListener('click', async () => {
-      if (lastFinalRatio === null) return;
-      const key = apiKeyInput.value.trim();
-      if (!key) {
-        showNotice('請先在右側輸入你的 Gemini API Key，再點擊「產生 Gemini AI 專屬建議」。');
-        return;
-      }
-      clearNotice();
-      aiBtn.disabled = true;
-      aiBtn.textContent = '產生中，請稍候…';
-      aiResultEl.classList.remove('hidden');
-      aiResultEl.textContent = '正在向 Gemini 請求客製化保養建議…';
-
-      const prompt = `你是一位親切且專業的頭皮與髮型保養顧問。請用繁體中文、條列方式給出簡潔實用的 4 點日常保養建議（避免醫療診斷語氣）：
-- 測得額頭／髮區比重：${lastFinalRatio.toFixed(1)}%
-- 使用者作息：${sleepSelect.value}
-- 頭皮出油狀況：${oilSelect.value}`;
-
-      try {
-        const resp = await fetch(
-          `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key=${encodeURIComponent(key)}`,
-          {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-              contents: [{ parts: [{ text: prompt }] }]
-            })
-          }
-        );
-        const data = await resp.json();
-        if (!resp.ok) {
-          throw new Error(data?.error?.message || `HTTP ${resp.status}`);
-        }
-        const text = data?.candidates?.[0]?.content?.parts?.[0]?.text || '未取得文字建議，請稍後再試。';
-        aiResultEl.textContent = text;
-      } catch (err) {
-        aiResultEl.textContent = `呼叫失敗：${err.message}\n請確認 API Key 是否正確、額度是否足夠，或教室網路是否允許連線。`;
-      } finally {
-        aiBtn.disabled = false;
-        aiBtn.textContent = '產生 Gemini AI 專屬建議';
-      }
-    });
-
-    syncCanvasAspect(0, 0);
-  </script>
-</body>
-</html>
+            hData[i + 2] = Math.min(255, Math.floor(b * 0.65
