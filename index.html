@@ -161,7 +161,7 @@
             </div>
             <div>
               <label class="block text-xs text-slate-300 mb-1">模型 ID（可依帳號可用模型調整）</label>
-              <input id="modelInput" type="text" value="gemini-3.8-flash"
+              <input id="modelInput" type="text" value="gemini-3.5-flash-lite"
                 class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-sm text-slate-100 focus:outline-none focus:border-sky-400" />
             </div>
             <button id="aiBtn" type="button" disabled
@@ -638,7 +638,7 @@
     aiBtn.addEventListener('click', async () => {
       if (lastFinalRatio === null) return;
       const key = apiKeyInput.value.trim();
-      const model = (modelInput.value || 'gemini-3.8-flash').trim();
+      const model = (modelInput.value || 'gemini-3.5-flash-lite').trim();
       if (!key) {
         showNotice('請先輸入你的 Gemini API Key，再點擊「產生 Gemini AI 專屬建議」。');
         return;
@@ -682,7 +682,7 @@
           : (err.message === 'Failed to fetch'
               ? '網路中斷、防火牆／廣告阻擋器攔截，或瀏覽器跨網域連線失敗'
               : err.message);
-        aiResultEl.textContent = `連線錯誤：${reason}\n可先使用上方「免 API 客製化建議」；若要測 Gemini，請確認模型 ID（如 gemini-3.8-flash）與金鑰權限。`;
+        aiResultEl.textContent = `連線錯誤：${reason}\n可先使用上方「免 API 客製化建議」；若要測 Gemini，請確認模型 ID（如 gemini-3.5-flash-lite）與金鑰權限。`;
       } finally {
         clearTimeout(timer);
         aiBtn.disabled = false;
