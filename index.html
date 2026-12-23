@@ -145,7 +145,6 @@
           </div>
         </div>
 
-        <!-- Optional Gemini API Section (collapsed by default) -->
         <details class="bg-slate-900 border border-slate-800 rounded-2xl p-5">
           <summary class="text-sm font-semibold cursor-pointer flex items-center justify-between list-none">
             <span>進階選配：雲端 Gemini API 改寫（需自備 Key）</span>
@@ -370,4 +369,328 @@
           if (showMask) {
             hData[i]     = Math.min(255, Math.floor(r * 0.65 + 168));
             hData[i + 1] = Math.min(255, Math.floor(g * 0.65 + 85));
-            hData[i + 2] = Math.min(255, Math.floor(b * 0.65
+            hData[i + 2] = Math.min(255, Math.floor(b * 0.65 + 247));
+          }
+        }
+      }
+      if (showMask) ctx.putImageData(hImg, hairBox.x, hairBox.y);
+
+      const denom = foreheadSkin + hairPixels;
+      if (denom <= 0) return null;
+
+      const ratio = (foreheadSkin / denom) * 100;
+      return { ratio, headBox, foreheadBox, hairBox };
+    }
+
+    function buildLocalAdvice(ratio, sleep, oil) {
+      let baseLabel = '';
+      let color = '';
+      let baseLine = '';
+
+      if (ratio < 25) {
+        baseLabel = '低露出（<25%）';
+        color = 'text-emerald-300';
+        baseLine = '額頭相較髮區比例偏低，多見於瀏海遮蓋或髮際線較低。';
+      } else if (ratio < 35) {
+        baseLabel = '正常偏低（25%–<35%）';
+        color = 'text-sky-300';
+        baseLine = '額頭與髮區比重落在自然舒適區間。';
+      } else if (ratio < 45) {
+        baseLabel = '中高露出（35%–<45%）';
+        color = 'text-amber-300';
+        baseLine = '額頭比重略高，建議留意髮際線邊緣與造型拉扯。';
+      } else {
+        baseLabel = '高露出（45%+）';
+        color = 'text-rose-300';
+        baseLine = '額頭比重明顯偏高，先確認光線與頭頂框是否對齊；若長期後退建議就醫評估。';
+      }
+
+      const tips = [baseLine];
+      if (oil.includes('容易出油')) {
+        tips.push('• 清潔：出油較明顯，洗髮時加強髮際線與分線按摩，避免髮油或定型品殘留。');
+      } else if (oil.includes('偏乾')) {
+        tips.push('• 清潔：偏乾或中性頭皮建議選溫和保濕洗髮精，避免過度去脂引發緊繃。');
+      } else {
+        tips.push('• 清潔：維持一般洗護頻率，流汗後盡快擦乾額頭與髮際線。');
+      }
+
+      if (sleep.includes('長期熬夜')) {
+        tips.push('• 作息：長期熬夜或壓力大容易放大出油與掉髮感，建議優先固定睡眠時段。');
+      } else if (sleep.includes('普通')) {
+        tips.push('• 作息：偶爾熬夜可搭配補水與頭皮舒緩按摩，減少隔天扁塌。');
+      } else {
+        tips.push('• 作息：作息規律有助維持頭皮穩定，持續觀察即可。');
+      }
+
+      tips.push('• 造型：減少長時間緊繃綁髮或高溫直吹額角，降低物理拉扯。');
+      return { label: baseLabel, color, text: tips.join('\n') };
+    }
+
+    function drawOverlay(faceBox, res) {
+      ctx.save();
+      if (faceBox) {
+        ctx.strokeStyle = usingFallbackBox ? 'rgba(251, 191, 36, 0.9)' : 'rgba(52, 211, 153, 0.9)';
+        ctx.lineWidth = 2;
+        ctx.strokeRect(faceBox.x, faceBox.y, faceBox.w, faceBox.h);
+      }
+      if (res?.headBox) {
+        ctx.strokeStyle = 'rgba(192, 132, 252, 0.9)';
+        ctx.lineWidth = 2;
+        ctx.strokeRect(res.headBox.x, res.headBox.y, res.headBox.w, res.headBox.h);
+      }
+      if (res?.foreheadBox) {
+        ctx.strokeStyle = 'rgba(56, 189, 248, 0.95)';
+        ctx.lineWidth = 2;
+        ctx.setLineDash([6, 4]);
+        ctx.strokeRect(res.foreheadBox.x, res.foreheadBox.y, res.foreheadBox.w, res.foreheadBox.h);
+      }
+      ctx.restore();
+    }
+
+    function initMediaPipe() {
+      if (typeof FaceDetection === 'undefined') {
+        usingFallbackBox = true;
+        detectorStatusEl.textContent = '中央引導框備援模式';
+        showNotice('未載入 MediaPipe 人臉模型，已切換為中央引導框備援模式，請將臉部與頭頂對齊框線。');
+        return;
+      }
+      try {
+        faceDetector = new FaceDetection({
+          locateFile: (file) => `https://cdn.jsdelivr.net/npm/@mediapipe/face_detection/${file}`
+        });
+        faceDetector.setOptions({ model: 'short', minDetectionConfidence: 0.5 });
+        faceDetector.onResults((results) => {
+          if (results.detections && results.detections.length > 0) {
+            const bb = results.detections[0].boundingBox;
+            lastFaceBox = {
+              x: (bb.xCenter - bb.width / 2) * canvas.width,
+              y: (bb.yCenter - bb.height / 2) * canvas.height,
+              w: bb.width * canvas.width,
+              h: bb.height * canvas.height
+            };
+          } else {
+            lastFaceBox = null;
+          }
+        });
+        usingFallbackBox = false;
+        detectorStatusEl.textContent = 'MediaPipe 人臉追蹤';
+      } catch (e) {
+        usingFallbackBox = true;
+        detectorStatusEl.textContent = '中央引導框備援模式';
+      }
+    }
+
+    function getFallbackBox() {
+      const isPortrait = canvas.height > canvas.width;
+      const w = canvas.width * (isPortrait ? 0.58 : 0.44);
+      const h = canvas.height * (isPortrait ? 0.44 : 0.54);
+      return { x: (canvas.width - w) / 2, y: canvas.height * 0.30, w, h };
+    }
+
+    function processFrame() {
+      if (!isRunning) return;
+
+      if (video.videoWidth && video.videoHeight) {
+        syncCanvasAspect(video.videoWidth, video.videoHeight);
+      }
+
+      const srcW = video.videoWidth || canvas.width;
+      const srcH = video.videoHeight || canvas.height;
+      const scale = Math.max(canvas.width / srcW, canvas.height / srcH);
+      const drawW = srcW * scale;
+      const drawH = srcH * scale;
+      const dx = (canvas.width - drawW) / 2;
+      const dy = (canvas.height - drawH) / 2;
+
+      ctx.save();
+      ctx.translate(canvas.width, 0);
+      ctx.scale(-1, 1);
+      ctx.drawImage(video, dx, dy, drawW, drawH);
+      ctx.restore();
+
+      if (faceDetector && !usingFallbackBox && !isDetecting) {
+        isDetecting = true;
+        faceDetector.send({ image: canvas })
+          .catch(() => {
+            usingFallbackBox = true;
+            detectorStatusEl.textContent = '中央引導框備援模式';
+          })
+          .finally(() => { isDetecting = false; });
+      }
+
+      const activeBox = usingFallbackBox ? getFallbackBox() : lastFaceBox;
+      if (activeBox) {
+        const res = computeHeadAndForeheadRatio(activeBox, usingFallbackBox);
+        if (res) {
+          ratioHistory.push(res.ratio);
+          if (ratioHistory.length > 20) ratioHistory.shift();
+          const smooth = ratioHistory.reduce((a, b) => a + b, 0) / ratioHistory.length;
+          liveRatioEl.textContent = `${res.ratio.toFixed(1)}%`;
+          smoothRatioEl.textContent = `${smooth.toFixed(1)}%`;
+          drawOverlay(activeBox, res);
+        }
+      } else {
+        liveRatioEl.textContent = '--%';
+      }
+
+      rafId = requestAnimationFrame(processFrame);
+    }
+
+    function applyFinalResult(ratio) {
+      lastFinalRatio = ratio;
+      const info = buildLocalAdvice(ratio, sleepSelect.value, oilSelect.value);
+      finalRatioEl.textContent = `${ratio.toFixed(1)}%`;
+      levelBadgeEl.textContent = info.label;
+      levelBadgeEl.className = `text-sm font-semibold mt-2 ${info.color}`;
+      basicAdviceEl.textContent = info.text;
+      aiBtn.disabled = false;
+    }
+
+    function renderStaticImage() {
+      if (!staticImage) return;
+      const srcW = staticImage.naturalWidth || staticImage.width;
+      const srcH = staticImage.naturalHeight || staticImage.height;
+      syncCanvasAspect(srcW, srcH);
+
+      const scale = Math.max(canvas.width / srcW, canvas.height / srcH);
+      const drawW = srcW * scale;
+      const drawH = srcH * scale;
+      const dx = (canvas.width - drawW) / 2;
+      const dy = (canvas.height - drawH) / 2;
+
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      ctx.drawImage(staticImage, dx, dy, drawW, drawH);
+      idleOverlay.classList.add('hidden');
+      const box = getFallbackBox();
+      const res = computeHeadAndForeheadRatio(box, true);
+      if (res) {
+        drawOverlay(box, res);
+        detectorStatusEl.textContent = '靜態照片（中央引導框）';
+        applyFinalResult(res.ratio);
+      }
+    }
+
+    startBtn.addEventListener('click', async () => {
+      clearNotice();
+      staticImage = null;
+      aiResultEl.classList.add('hidden');
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+        showNotice('目前的瀏覽器不支援相機存取，或非 HTTPS 環境，請改用「上傳照片測試」。');
+        return;
+      }
+      try {
+        stream = await navigator.mediaDevices.getUserMedia({
+          video: { facingMode: 'user' },
+          audio: false
+        });
+        video.srcObject = stream;
+        await video.play();
+        syncCanvasAspect(video.videoWidth, video.videoHeight);
+        if (!faceDetector && !usingFallbackBox) initMediaPipe();
+        ratioHistory = [];
+        lastFaceBox = null;
+        isRunning = true;
+        idleOverlay.classList.add('hidden');
+        liveBadge.classList.remove('hidden');
+        startBtn.disabled = true;
+        stopBtn.disabled = false;
+        aiBtn.disabled = true;
+        processFrame();
+      } catch (err) {
+        showNotice(`無法開啟攝像頭（${err.name}: ${err.message}），你可以直接點擊「上傳照片測試」。`);
+      }
+    });
+
+    stopBtn.addEventListener('click', () => {
+      isRunning = false;
+      if (rafId) cancelAnimationFrame(rafId);
+      if (stream) {
+        stream.getTracks().forEach((t) => t.stop());
+        stream = null;
+      }
+      startBtn.disabled = false;
+      stopBtn.disabled = true;
+      liveBadge.classList.add('hidden');
+
+      if (ratioHistory.length > 0) {
+        const avg = ratioHistory.reduce((a, b) => a + b, 0) / ratioHistory.length;
+        applyFinalResult(avg);
+      } else {
+        showNotice('尚未偵測到穩定的額頭數據，請重新開啟並保持光線充足。');
+      }
+    });
+
+    uploadInput.addEventListener('change', (e) => {
+      const file = e.target.files?.[0];
+      if (!file) return;
+      clearNotice();
+      aiResultEl.classList.add('hidden');
+      if (isRunning) stopBtn.click();
+
+      const img = new Image();
+      img.onload = () => {
+        staticImage = img;
+        renderStaticImage();
+      };
+      img.src = URL.createObjectURL(file);
+    });
+
+    aiBtn.addEventListener('click', async () => {
+      if (lastFinalRatio === null) return;
+      const key = apiKeyInput.value.trim();
+      const model = (modelInput.value || 'gemini-3.8-flash').trim();
+      if (!key) {
+        showNotice('請先輸入你的 Gemini API Key，再點擊「產生 Gemini AI 專屬建議」。');
+        return;
+      }
+      clearNotice();
+      aiBtn.disabled = true;
+      aiBtn.textContent = '產生中，請稍候…';
+      aiResultEl.classList.remove('hidden');
+      aiResultEl.textContent = '正在向 Gemini 請求客製化保養建議…';
+
+      const prompt = `你是一位親切且專業的頭皮與髮型保養顧問。請用繁體中文、條列方式給出簡潔實用的 4 點日常保養建議（避免醫療診斷語氣）：
+- 測得額頭／髮區比重：${lastFinalRatio.toFixed(1)}%
+- 使用者作息：${sleepSelect.value}
+- 頭皮出油狀況：${oilSelect.value}`;
+
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 15000);
+
+      try {
+        const resp = await fetch(
+          `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(key)}`,
+          {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            signal: controller.signal,
+            body: JSON.stringify({
+              contents: [{ parts: [{ text: prompt }] }]
+            })
+          }
+        );
+        const data = await resp.json().catch(() => ({}));
+        if (!resp.ok) {
+          throw new Error(data?.error?.message || `HTTP ${resp.status}`);
+        }
+        const text = data?.candidates?.[0]?.content?.parts?.[0]?.text || '未取得文字建議，請稍後再試。';
+        aiResultEl.textContent = text;
+      } catch (err) {
+        const isAbort = err.name === 'AbortError';
+        const reason = isAbort
+          ? '請求逾時（超過 15 秒）'
+          : (err.message === 'Failed to fetch'
+              ? '網路中斷、防火牆／廣告阻擋器攔截，或瀏覽器跨網域連線失敗'
+              : err.message);
+        aiResultEl.textContent = `連線錯誤：${reason}\n可先使用上方「免 API 客製化建議」；若要測 Gemini，請確認模型 ID（如 gemini-3.8-flash）與金鑰權限。`;
+      } finally {
+        clearTimeout(timer);
+        aiBtn.disabled = false;
+        aiBtn.textContent = '產生 Gemini AI 專屬建議';
+      }
+    });
+
+    syncCanvasAspect(0, 0);
+  </script>
+</body>
+</html>
