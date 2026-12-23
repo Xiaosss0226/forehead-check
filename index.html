@@ -655,7 +655,7 @@
 - 頭皮出油狀況：${oilSelect.value}`;
 
       const controller = new AbortController();
-      const timer = setTimeout(() => controller.abort(), 15000);
+      const timer = setTimeout(() => controller.abort(), 30000);
 
       try {
         const resp = await fetch(
@@ -678,7 +678,7 @@
       } catch (err) {
         const isAbort = err.name === 'AbortError';
         const reason = isAbort
-          ? '請求逾時（超過 15 秒）'
+          ? '請求逾時（超過 30 秒）'
           : (err.message === 'Failed to fetch'
               ? '網路中斷、防火牆／廣告阻擋器攔截，或瀏覽器跨網域連線失敗'
               : err.message);
